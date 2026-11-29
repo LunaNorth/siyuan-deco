@@ -5949,6 +5949,274 @@
     padding: 10px 14px 12px;
 }
 
+/* ===== 12. Callout·轻标注（三款形态：衬底 / 左脊 / 顶脊）=====
+   来源：用户提供的独立代码片段「提示块 · 轻标注 v4（含手机端适配）」。
+   原片段是「一套 CSS 按 data-subtype 自动分派 11 类形态」；迁入插件后拆成三款互斥的皮肤：
+     衬底 · 只铺衬底 + 圆角，最安静的一档；
+     左脊 · 衬底 + 左侧一道细脊；
+     顶脊 · 衬底 + 顶部一道细带，扫视时最先看到。
+   分工很清楚：形态由「选的款」决定，颜色与图标由 data-subtype 决定。
+   同一个「警告」块 —— 选衬底是浅橙底，选左脊是左道橙脊，选顶脊是顶部橙带。
+   原片段里那些「仅某一类才有」的边框特例（问题虚线、原文细边、碎碎念点线）跟三选一互斥，
+   已统一收进所选形态，只保留线型与浓度上的微差（问题虚线脊、碎碎念点线脊、示例 2px 脊）。
+
+   迁入时另外改了四处：
+   1. 作用域：`:is(.protyle-wysiwyg, .b3-typography) .callout.callout` →
+      `.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"]`，
+      只作用于套了本皮肤的块，导出 / 阅读视图仍走思源原生样式；
+   2. 调参变量 --co-* 从 :root 下移到皮肤根元素，不外溢到全站；
+   3. 类型色复用上方公共映射 --cs-callout-c（随 subtype 自动切五色），自定义 7 类单独赋色；
+   4. 原生 .callout-icon 不隐藏 —— 它是思源的「切换 Callout 类型」入口，藏掉就点不到了；
+      改成同尺寸透明热区，视觉上让位给 ::before 的 SVG 遮罩图标，点击行为原样保留。
+
+   纯静态 CSS：无 filter / backdrop-filter / :has() / box-shadow / transition / animation。 */
+
+/* ---- 12.1 公共底座（三款共用）---- */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] {
+    /* 调参区：标签字号 / 提示块正文比例 / 脊的粗细 */
+    --co-label: 12.5px;
+    --co-text: .94;
+    --co-spine: 3px;
+
+    --co-c: var(--cs-callout-c);   /* 类型色（公共映射已按 subtype 分好） */
+    --co-tint: 5%;
+    --co-r: 8px;
+
+    /* 图标兜底：未列出的 subtype 用「三条横线」，具体类型在 12.2 覆盖 */
+    --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 4.4h10M3 8h10M3 11.6h6.6' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E");
+
+    padding: 14px 18px 16px !important;
+    border: 0 !important;
+    border-radius: var(--co-r) !important;
+    background: color-mix(in srgb, var(--co-c) var(--co-tint), var(--b3-theme-background)) !important;
+    color: var(--b3-theme-on-background);
+    outline: none !important;
+}
+
+/* 收掉思源原生的左侧竖条 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"]::before {
+    content: none !important;
+}
+
+/* 折叠态：正文被原生规则 display:none，只剩标题行，底部留白收窄一档 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][fold="1"] {
+    padding-bottom: 14px !important;
+}
+
+/* ---- 标签行：图标 + 中文名，无底色 ----
+   楷体在 12px 会糊，标签强制走无衬线 + 字距；颜色 = 类型色 66% + 墨色，压一档落在衬底上不飘。
+   写味等主题会用更高权重的规则把 .callout-info 刷回正文色，color 必须 !important。 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-info {
+    position: relative;   /* 透明图标热区的定位基准 */
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 0 !important;
+    background: none !important;
+    font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC",
+                 "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: var(--co-label);
+    font-weight: 600;
+    letter-spacing: .12em;
+    line-height: 1.4;
+    color: color-mix(in srgb, var(--co-c) 66%, var(--b3-theme-on-background)) !important;
+    user-select: none;
+}
+
+/* 原生 emoji 图标：视觉上让位，但仍覆盖在遮罩图标正上方，点击照旧弹出 Callout 类型面板。
+   font-size:0 清掉 emoji 的撑开，宽高改按标签字号换算（不能用 em —— 自身字号已是 0）。 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-icon {
+    position: absolute !important;
+    left: 0;
+    top: 0;
+    width: calc(var(--co-label) * 1.02) !important;
+    height: calc(var(--co-label) * 1.4) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden;
+    opacity: 0;
+    font-size: 0;
+    z-index: 1;
+}
+
+/* 图标：16×16 SVG 遮罩，颜色取标签色。
+   不用字体符号（☰ ✱ ◆ …）：Android 没有 Segoe UI Symbol 会回退 Noto，
+   字面高低与墨色重心各不相同 —— 这正是「图标和文字不在一条线」的根因；
+   SVG 的墨迹框固定，任意平台 / DPR 下重心都在同一位置。 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-info::before {
+    content: "";
+    flex: none;
+    width: 1.02em;
+    height: 1.02em;
+    /* 文字（楷体）的墨迹重心比行盒中心高约 .12em —— 字体为下伸部留了空，
+       图标按行盒居中会显得沉下去，这里补回来 */
+    position: relative;
+    top: -.12em;
+    background-color: currentColor;
+    -webkit-mask-image: var(--co-icon);
+    mask-image: var(--co-icon);
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+}
+
+/* 思源把 .callout-title 定为 flex:1 + 114% + 500 字重，逐条清掉。
+   flex 用 0 1 auto + min-width:0：标题很长时能在卡片内换行，不会把整行顶出右边框。 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: break-word;
+    margin-left: 0 !important;
+    font-size: 1em !important;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    opacity: 1;
+    color: inherit !important;
+}
+
+/* ---- 内容区：0.94em（24 → 22.56px），像批注而不像另一段正文 ---- */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-content {
+    font-size: calc(1em * var(--co-text));
+    color: var(--b3-theme-on-background);
+    overflow-wrap: break-word;   /* 长链接 / 英文串不再撑破卡片 */
+}
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-content > .p + .p {
+    margin-top: .42em;
+}
+
+/* ---- 12.2 类型色与图标（三款共用，由 data-subtype 决定）----
+   内置 5 类颜色走 --cs-callout-c，这里只补自定义 7 类的固定色。 */
+
+/* 原文 · 赭 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="原文"] { --co-c: #8a6a2e; }
+/* 提醒 · 青灰蓝 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="提醒"] { --co-c: #4f7c8a; }
+/* 成功 · 墨绿 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="成功"] { --co-c: #3f7d5a; }
+/* 问题 · 紫罗兰 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="问题"] { --co-c: #7a5ea8; }
+/* 示例 · 灰蓝 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="示例"] { --co-c: #6b7a99; }
+/* 想法 · 暖橙 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="想法"] { --co-c: #c07a3a; }
+/* 碎碎念 · 灰紫 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="碎碎念"] { --co-c: #8b7f9e; }
+
+/* 图标表：11 枚 SVG（16×16，墨迹居中，跨平台重心一致） */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="NOTE"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 4.4h10M3 8h10M3 11.6h6.6' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E"); }   /* 笔记 · 三条横线 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="TIP"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.4a3.9 3.9 0 00-2.3 7.05c.3.23.5.6.5 1V11h3.6v-.55c0-.4.2-.77.5-1A3.9 3.9 0 008 2.4z' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M6.6 12.5h2.8M7.2 14.1h1.6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }   /* 提示 · 灯泡 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="IMPORTANT"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.1l5.9 5.9L8 13.9 2.1 8z' fill='black'/%3E%3C/svg%3E"); }   /* 重要 · 实心菱形 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="WARNING"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5l6.1 10.6H1.9z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Ccircle cx='8' cy='10.9' r='1.05' fill='black'/%3E%3C/svg%3E"); }   /* 警告 · 空心三角加顿点 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="CAUTION"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E"); }   /* 危险 · 叉 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="原文"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M7.4 3.4c-2.7.8-4.2 2.6-4.2 5.3 0 2.3 1.1 3.6 2.8 3.6 1.5 0 2.6-1 2.6-2.5 0-1.3-.9-2.3-2.2-2.3.3-1.2 1.1-2 2.3-2.5z' fill='black'/%3E%3Cpath d='M13.6 3.4c-2.7.8-4.2 2.6-4.2 5.3 0 2.3 1.1 3.6 2.8 3.6 1.5 0 2.6-1 2.6-2.5 0-1.3-.9-2.3-2.2-2.3.3-1.2 1.1-2 2.3-2.5z' fill='black'/%3E%3C/svg%3E"); }   /* 原文 · 双引号 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="提醒"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.6a4.05 4.05 0 00-4.05 4.05v3.1L2.7 11.9h10.6l-1.25-2.15v-3.1A4.05 4.05 0 008 2.6z' fill='none' stroke='black' stroke-width='1.45' stroke-linejoin='round'/%3E%3Cpath d='M6.5 13.2a1.6 1.6 0 003 0' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round'/%3E%3C/svg%3E"); }   /* 提醒 · 铃 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="成功"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.7 8.4l3.5 3.5 7.1-8' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }   /* 成功 · 勾 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="问题"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.05 6.15a1.95 1.95 0 113.15 1.55c-.8.6-1.2 1.05-1.2 1.9' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='12.35' r='1.05' fill='black'/%3E%3C/svg%3E"); }   /* 问题 · 问号 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="示例"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.3 3.6L10.9 8l-4.6 4.4' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }   /* 示例 · 右尖角 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="想法"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.1l1.35 4.55L13.9 8l-4.55 1.35L8 13.9l-1.35-4.55L2.1 8l4.55-1.35z' fill='black'/%3E%3C/svg%3E"); }   /* 想法 · 四角星 */
+.protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="碎碎念"] { --co-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='3.3' cy='8' r='1.55' fill='black'/%3E%3Ccircle cx='8' cy='8' r='1.55' fill='black'/%3E%3Ccircle cx='12.7' cy='8' r='1.55' fill='black'/%3E%3C/svg%3E"); }   /* 碎碎念 · 三点 */
+
+/* ---- 12.3 款一 · 衬底 ----
+   只有衬底 + 圆角，没有边框、没有脊。最安静的一档，适合正文里插入的批注。
+   圆角按类型微调：偏「轻」的类型更圆（TIP / 提醒 / 成功 / 想法），偏「硬」的更方（示例）。 */
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"] { --co-tint: 5%; --co-r: 8px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="TIP"]      { --co-r: 12px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="IMPORTANT"] { --co-tint: 6%; --co-r: 6px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="WARNING"]  { --co-tint: 6%; --co-r: 4px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="CAUTION"] { --co-tint: 6%; --co-r: 4px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="原文"]   { --co-tint: 4%; --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="提醒"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="成功"]   { --co-r: 12px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="问题"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="示例"]   { --co-r: 6px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="想法"]   { --co-r: 12px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·衬底"][data-subtype="碎碎念"] { --co-tint: 4%; }
+
+/* ---- 12.4 款二 · 左脊 ----
+   衬底 + 左侧一道 3px 细脊，方形感，强调但不喧哗。
+   线型保留原设计的两处语义：碎碎念用点线（随口），问题用虚线（待定）；示例的脊更细（2px）。 */
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"] {
+    --co-tint: 6%;
+    --co-r: 6px;
+    border-left: var(--co-spine) solid color-mix(in srgb, var(--co-c) 78%, transparent) !important;
+}
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="TIP"]      { --co-r: 8px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="WARNING"]  { --co-r: 4px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="CAUTION"]  { --co-r: 4px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="原文"]   { --co-tint: 4%; --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="提醒"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="成功"]   { --co-r: 8px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="问题"]   { --co-r: 10px; border-left-style: dashed !important; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="示例"]   { --co-r: 4px; border-left-width: 2px !important; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="想法"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·左脊"][data-subtype="碎碎念"] { --co-tint: 4%; border-left-style: dotted !important; }
+
+/* ---- 12.5 款三 · 顶脊 ----
+   衬底 + 顶部一道 3px 细带，像横幅，扫视时最先看到；上方多留 2px 让标签不贴带。
+   线型沿用左脊款的两处语义：问题虚线、碎碎念点线；示例与想法的带更细（2px）。 */
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"] {
+    --co-tint: 6%;
+    --co-r: 4px;
+    padding-top: 16px !important;
+    border-top: var(--co-spine) solid color-mix(in srgb, var(--co-c) 84%, transparent) !important;
+}
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="TIP"]      { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="IMPORTANT"] { --co-r: 6px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="原文"]   { --co-tint: 4%; --co-r: 8px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="提醒"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="成功"]   { --co-r: 10px; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="问题"]   { --co-r: 10px; border-top-style: dashed !important; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="示例"]   { --co-r: 4px; border-top-width: 2px !important; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="想法"]   { --co-r: 12px; border-top-width: 2px !important; }
+.protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"][data-subtype="碎碎念"] { --co-tint: 4%; border-top-style: dotted !important; }
+
+/* ---- 12.6 暗色：自定义 7 类的固定色在深底上会沉下去，抬一档 ----
+   （内置 5 类走 --cs-callout-c，随主题自动变化，无需处理） */
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="原文"] { --co-c: #c2a06a; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="提醒"] { --co-c: #6fa8b8; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="成功"] { --co-c: #5fa97c; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="问题"] { --co-c: #a48cc8; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="示例"] { --co-c: #98a6bd; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="想法"] { --co-c: #d99a63; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="碎碎念"] { --co-c: #b3a5c4; }
+
+/* 暗色浓度补偿：原片段的 4%~6% 衬底是照着暖纸白调的，落到 #1e1e1e 上几乎看不出边界。
+   这里各提 2 个百分点，卡片轮廓才回来；想完全保持原片段的暗色观感，删掉这一段即可。 */
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="NOTE"]     { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="TIP"]      { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="IMPORTANT"] { --co-tint: 8%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="WARNING"]  { --co-tint: 8%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="CAUTION"] { --co-tint: 8%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="原文"]   { --co-tint: 6%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="提醒"]   { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="成功"]   { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="示例"]   { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="想法"]   { --co-tint: 7%; }
+:root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"][data-subtype="碎碎念"] { --co-tint: 6%; }
+
+/* ---- 12.7 窄屏（手机）----
+   荣耀 500 Pro / 一般安卓机：逻辑宽度 360~430px，DPR 2.5~3。
+   只动内边距与标签间距，字号一律用 em 跟随正文，不写死 px。 */
+@media (max-width: 600px) {
+    .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] {
+        padding: 12px 14px 14px !important;
+    }
+    .protyle-wysiwyg .callout[custom-deco-style^="Callout·轻标注"] .callout-info {
+        margin-bottom: 7px;
+    }
+    /* 顶脊款的顶部留白同步收 2px（同特异性、位于形态规则之后，能压过 16px） */
+    .protyle-wysiwyg .callout[custom-deco-style="Callout·轻标注·顶脊"] {
+        padding-top: 14px !important;
+    }
+}
+
+/* 想保留自己在 markdown 里写的 emoji 图标，把 .callout-icon 那条删掉即可（会多占一个图标位）；
+   想调浓淡改 --co-tint，想调脊的粗细改 --co-spine，想调标签字号改 --co-label。 */
+
 /* ---- 暗色模式微调：题栏浓度略提亮、柔和衬色描边略提亮，衬色由 color-mix 自动适配无需处理 ---- */
 :root[data-theme-mode="dark"] .protyle-wysiwyg .callout[custom-deco-style="Callout·题栏卡片"] {
     --cs-band-tint: 20%;

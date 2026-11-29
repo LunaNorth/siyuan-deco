@@ -230,6 +230,15 @@ const CARD_ITEMS = [
     { key: 'calloutIconBox',   label: 'Callout·图标方块', icon: '' },
     { key: 'calloutElevated',  label: 'Callout·浮起卡片', icon: '' },
 
+    // 「轻标注」三款形态（独立二级分类，见 getMenuStructure 的 calloutLightCategory）
+    // 与上面 11 款不同，这是同一套排版语言（小字号标签 + 11 枚 SVG 图标 + 0.94em 正文）
+    // 下的三种形态：衬底 / 左脊 / 顶脊。形态由皮肤决定，颜色与图标由 data-subtype 决定 ——
+    // 同一个「警告」块，选衬底是浅橙底，选左脊是左道橙脊，选顶脊是顶部橙带。
+    // key 统一 calloutLight 前缀，方便分组过滤；「外观美化」的 startsWith('callout') 已排除它们。
+    { key: 'calloutLightSoft', label: 'Callout·轻标注·衬底', icon: '' },
+    { key: 'calloutLightLeft', label: 'Callout·轻标注·左脊', icon: '' },
+    { key: 'calloutLightTop',  label: 'Callout·轻标注·顶脊', icon: '' },
+
     // 渐变色卡片组（GradientCard）
     { key: 'lifeFragmentGradientCard', label: '生活碎片', icon: '🎈' },
     { key: 'warmMomentGradientCard', label: '温暖时刻', icon: '🌇' },
@@ -444,6 +453,11 @@ const TEXT = {
     // 原生 Callout 皮肤（一级「Callout块」下的二级分类与组）
     categoryCalloutSkin: '外观美化',
     calloutSkinGroup: 'Callout外观',
+
+    // 轻标注（一级「Callout块」下与「外观美化」并列的二级分类）
+    // 只有一个皮肤，subGroups 只有一组时菜单不会多出一层，直接列出皮肤项
+    categoryCalloutLight: '轻标注',
+    calloutLightGroup: '轻标注',
 
     // 数据网格 / 三线表（一级「表格块」下的二级分类与组）
     categoryTable: '数据网格',
@@ -4137,12 +4151,15 @@ if (key === 'diaryChatWhisperCard') {
     }
 
     // 原生 Callout 皮肤的预览：渲染思源真实的 Callout DOM 结构（class="callout" + callout-info/content），
-    // 皮肤选择器才能命中。配色取 TIP（跟随思源自带的 --b3-callout-tip 类型色）。
+    // 皮肤选择器才能命中。配色默认取 TIP（跟随思源自带的 --b3-callout-tip 类型色）；
+    // 「轻标注」三款用 NOTE（蓝）+ 中文标题预览，底色款与脊款都能一眼看出形态差别，
+    // 且它的图标由 CSS 遮罩重绘、原生 emoji 已隐去。
     _calloutPreviewHtml(styleLabel, icon, title) {
         const escapeAttr = s => String(s || '').replace(/"/g, '&quot;').replace(/&/g, '&amp;');
-        const ico = escapeAttr(icon || '💡');
-        const ttl = escapeAttr(title || 'Tip');
-        return '<div class="protyle-wysiwyg"><div class="callout" data-type="NodeCallout" data-subtype="TIP"' +
+        const isLight = typeof styleLabel === 'string' && styleLabel.startsWith('Callout·轻标注');
+        const ico = escapeAttr(icon || (isLight ? '📝' : '💡'));
+        const ttl = escapeAttr(title || (isLight ? '笔记' : 'Tip'));
+        return '<div class="protyle-wysiwyg"><div class="callout" data-type="NodeCallout" data-subtype="' + (isLight ? 'NOTE' : 'TIP') + '"' +
             ' custom-deco-style="' + escapeAttr(styleLabel) + '" style="padding:14px 16px;border-radius:8px;">' +
             '<div class="callout-info"><span class="callout-icon">' + ico + '</span>' +
             '<span class="callout-title">' + ttl + '</span></div>' +
@@ -4596,8 +4613,18 @@ if (key === 'diaryChatWhisperCard') {
                         icon: "#iconInfo",
                         subGroups: [
                             // 只匹配原生 Callout 皮肤（key 以 callout 开头）；
-                            // 旧的 Callout-xxx 样式组（endsWith('CalloutCard')）仍留在「普通块」下，互不影响
-                            { id: "calloutSkinGroup", labelKey: "calloutSkinGroup", icon: "#iconInfo", filter: (label, key) => typeof key === 'string' && key.startsWith('callout') }
+                            // 旧的 Callout-xxx 样式组（endsWith('CalloutCard')）仍留在「普通块」下，互不影响。
+                            // 排除 calloutLight —— 它有自己的二级分类「轻标注」，不能在这里再出现一次
+                            { id: "calloutSkinGroup", labelKey: "calloutSkinGroup", icon: "#iconInfo", filter: (label, key) => typeof key === 'string' && key.startsWith('callout') && !key.startsWith('calloutLight') }
+                        ]
+                    },
+                    {
+                        // 「轻标注」三款形态：衬底 / 左脊 / 顶脊，形态互斥，各自完整覆盖 11 类
+                        id: "calloutLightCategory",
+                        labelKey: "categoryCalloutLight",
+                        icon: "#iconDecoBrush",
+                        subGroups: [
+                            { id: "calloutLightGroup", labelKey: "calloutLightGroup", icon: "#iconDecoBrush", filter: (label, key) => typeof key === 'string' && key.startsWith('calloutLight') }
                         ]
                     }
                 ]
