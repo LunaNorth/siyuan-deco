@@ -599,11 +599,18 @@ const TEXT = {
     bulkNone: '还没有为任何块选择样式',
     bulkNoBlock: '请先在编辑器中选中要设置的块',
     bulkSearchStyle: '搜索样式...',
-    bulkClear: '清除选择',
+    bulkClear: '取消选择',
+    bulkClearStyle: '清除样式',
+    bulkClearAll: '清除全部样式',
+    bulkCleared: '已清除样式：',
+    bulkAppliedMixed: '已设置 {set} 个块，清除 {clear} 个块',
+    menuSearchStyle: '搜索样式，直接套用…',
+    menuSearchEmpty: '没有匹配的样式',
     customStyleGroup: '自定义样式',
     bulkEmptyBlock: '(空块)',
     bulkTip: '已选中 {n} 个块，可为每个块分别指定样式',
     bulkProgress: '已为 {n}/{total} 个块选择样式',
+    bulkProgressClear: '已标记清除 {n} 个块的样式',
     bulkProgressEmpty: '点右侧按钮，为每个块选择样式',
 };
 
@@ -953,7 +960,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         }
     }
 
-    async removeCardStyles(blockId) {
+    async removeCardStyles(blockId, silent = false) {
         const attrsResult = await this.callSiyuanAPI('/api/attr/getBlockAttrs', { id: blockId });
         if (!attrsResult || attrsResult.code !== 0) {
             showMessage('获取块属性失败');
@@ -1000,7 +1007,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             });
         });
 
-        showMessage('卡片样式已移除');
+        if (!silent) showMessage('卡片样式已移除');
         return true;
     }
 
@@ -1454,12 +1461,26 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         const itemsContainer = document.createElement("div");
         itemsContainer.className = "b3-menu__items";
 
+        // 顶部搜索：直接搜样式名，命中后平铺展示，免去逐级悬停
+        const searchWrap = document.createElement("div");
+        searchWrap.className = "north-deco-menu-search";
+        searchWrap.innerHTML = `<input type="text" placeholder="${this._escapeAttr(this.getText('menuSearchStyle', '搜索样式，直接套用…'))}">`;
+        itemsContainer.appendChild(searchWrap);
+
+        const resultsBox = document.createElement("div");
+        resultsBox.className = "north-deco-menu-results";
+        resultsBox.style.display = "none";
+        itemsContainer.appendChild(resultsBox);
+
         // 一级块分类：引述块 / 普通块 / 图片相关（全部隐藏的分类不显示）
+        // 直接挂在 items 下（不套容器），保证思源菜单的键盘导航仍能遍历
+        const cascadeEls = [];
         let hasAny = false;
         this.getMenuStructure().forEach(parent => {
             const parentBtn = this.createParentButton(blockId, parent);
             if (parentBtn) {
                 itemsContainer.appendChild(parentBtn);
+                cascadeEls.push(parentBtn);
                 hasAny = true;
             }
         });
@@ -1469,14 +1490,71 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             const customBtn = this.createCustomParentButton(blockId);
             if (customBtn) {
                 itemsContainer.appendChild(customBtn);
+                cascadeEls.push(customBtn);
                 hasAny = true;
             }
         }
 
         // 上方没有任何可见项时不加分隔符；「移除样式」始终保留
-        if (hasAny) itemsContainer.appendChild(this.createSeparator());
+        if (hasAny) {
+            const sep = this.createSeparator();
+            itemsContainer.appendChild(sep);
+            cascadeEls.push(sep);
+        }
         const removeItem = this.createRemoveStyleItem(blockId);
         itemsContainer.appendChild(removeItem);
+
+        // ---- 搜索交互 ----
+        const searchInput = searchWrap.querySelector('input');
+        const runSearch = (raw) => {
+            const kw = String(raw || '').trim().toLowerCase();
+            const has = !!kw;
+            cascadeEls.forEach(el => { el.style.display = has ? 'none' : ''; });
+            resultsBox.style.display = has ? '' : 'none';
+            if (!has) { resultsBox.innerHTML = ''; return; }
+
+            const frag = document.createDocumentFragment();
+            let count = 0;
+            this._buildBulkStyleTree().forEach(l1 => {
+                l1.children.forEach(l2 => {
+                    const hits = l2.items.filter(it => String(it.name || '').toLowerCase().indexOf(kw) >= 0);
+                    if (!hits.length) return;
+                    const group = document.createElement('div');
+                    group.className = 'north-deco-menu-group';
+                    group.textContent = l1.name + ' · ' + l2.name;
+                    frag.appendChild(group);
+                    hits.forEach(it => {
+                        frag.appendChild(this._createStyleSearchItem(blockId, it));
+                        count++;
+                    });
+                });
+            });
+            if (!count) {
+                const empty = document.createElement('div');
+                empty.className = 'north-deco-menu-empty';
+                empty.textContent = this.getText('menuSearchEmpty', '没有匹配的样式');
+                frag.appendChild(empty);
+            }
+            resultsBox.innerHTML = '';
+            resultsBox.appendChild(frag);
+        };
+
+        // 输入框在原生菜单里：阻断冒泡，避免菜单把按键/点击当成自身交互处理
+        searchInput.addEventListener('mousedown', (e) => e.stopPropagation());
+        searchInput.addEventListener('click', (e) => e.stopPropagation());
+        searchInput.addEventListener('input', () => runSearch(searchInput.value));
+        searchInput.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+                searchInput.value = '';
+                runSearch('');
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const first = resultsBox.querySelector('.b3-menu__item');
+                if (first) first.click();
+            }
+        });
 
         subMenu.appendChild(itemsContainer);
         btn.appendChild(subMenu);
@@ -3397,12 +3475,14 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         tree.forEach(l1 => {
             // quote = 引述样式（只适合引述块）／callout = Callout 皮肤（只对原生 Callout 块生效）
-            // ／table = 表格皮肤（只对表格块生效）／divider = 分割线皮肤／block = 普通块样式／any = 用户自定义，不限定
+            // ／table = 表格皮肤／divider = 分割线皮肤／tab = 页签块皮肤
+            // ／block = 普通块样式／any = 用户自定义，不限定
             const blockType = l1.id === 'g:quoteBlock' ? 'quote'
                 : (l1.id === 'g:calloutBlock' ? 'callout'
                 : (l1.id === 'g:tableBlock' ? 'table'
                 : (l1.id === 'g:dividerBlock' ? 'divider'
-                : (l1.id === 'g:__custom__' ? 'any' : 'block'))));
+                : (l1.id === 'g:tabBlock' ? 'tab'
+                : (l1.id === 'g:__custom__' ? 'any' : 'block')))));
             l1.children.forEach(l2 => {
                 l2.items.forEach(it => {
                     const defaults = this.styleDefaults ? this.styleDefaults[it.styleLabel] : null;
@@ -3440,17 +3520,20 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             // 直接说给 AI 听的使用要点
             notes: [
                 '套用样式最少只需写 custom-deco-style，值取 styles[].name（样式中文名）。',
-                'writesIcon / writesTitle 为 true 时，通常要一并写入 attrs.icon 与 attrs.title，值可用该样式自己的 icon / defaultTitle。',
-                '写入用思源内核 API：POST /api/attr/setBlockAttrs，body 为 { id, attrs }。清空样式就把对应属性写成空字符串。',
+                'writesIcon / writesTitle 为 true 时，通常要一并写入 attrs.icon 与 attrs.title，值可用该样式自己的 icon / defaultTitle；用户自己改过的标题不要覆盖。',
+                'Callout / 表格 / 分割线 / 页签这四类皮肤只写 custom-deco-style，不要写图标和标题。',
+                '普通卡片样式的主力是段落；不要给代码块、表格、超级块套普通卡片，列表/标题也需谨慎。',
+                '写入用思源内核 API：POST /api/attr/setBlockAttrs，body 为 { id, attrs }。清空样式就把 custom-deco-* 属性全部写成空字符串。',
                 '批量写入逐个块调用即可；块 ID 可以用 /api/query/sql 查（表 blocks，字段 id / type / subtype）。'
             ],
-            // blockType 的取值含义
+            // blockType 的取值含义（SQL 里 blocks.type 用的是短类型码，不是 NodeXxx 全名）
             blockTypeHint: {
-                quote: '引述样式，适合引述块（blocks.type = "NodeBlockquote"，SQL 里可写 b.type = "NodeBlockquote"）',
-                callout: 'Callout 皮肤，只对原生 Callout 块生效（思源 3.8+，SQL 里 b.type = "NodeCallout"，即 > [!NOTE] 语法创建的块）。皮肤不写图标和标题 —— Callout 自带',
-                table: '表格皮肤，只对表格块生效（SQL 里 b.type = "NodeTable"）。皮肤不写图标和标题 —— 表格没有这两个概念',
-                divider: '分割线皮肤，只对分割线块生效（输入 --- 生成，SQL 里 b.type = "NodeThematicBreak"）。皮肤不写图标和标题',
-                block: '普通块样式，适合段落 / 标题 / 列表 / 表格 / 代码块',
+                quote: '引述样式，只适合引述块（SQL: b.type = "b"）',
+                callout: 'Callout 皮肤，只对原生 Callout 块生效（SQL: b.type = "callout"，subtype 为 NOTE/TIP/IMPORTANT/WARNING/CAUTION）。皮肤不写图标和标题 —— Callout 自带',
+                table: '表格皮肤，只对表格块生效（SQL: b.type = "t"）。皮肤不写图标和标题 —— 表格没有这两个概念',
+                divider: '分割线皮肤，只对分割线块生效（输入 --- 生成，SQL: b.type = "tb"）。皮肤不写图标和标题',
+                tab: '页签块皮肤，只对原生页签块生效（NodeTabs，思源 3.8+）。皮肤不写图标和标题',
+                block: '普通块样式，主力是段落；标题、列表项需谨慎；代码块、表格、超级块不要套',
                 any: '用户自定义样式，不限定块类型'
             },
             styles
@@ -3730,6 +3813,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 <div class="cs-bulk__bar">
                     <div class="cs-bulk__bar-desc">${tip}</div>
                     <div class="cs-bulk__quick">
+                        <button class="cs-bulk__quick-clear" id="cs-bulk-quick-clear" title="${this.getText('bulkClearAll', '清除全部样式')}">${this.getText('bulkClearAll', '清除全部样式')}</button>
                         <button class="cs-bulk__quick-pick" id="cs-bulk-quick-pick">
                             <span class="cs-bulk__quick-label">${this.getText('bulkQuickPick', '统一选择样式')}</span>
                             <svg class="cs-bulk__caret"><use xlink:href="#iconRight"></use></svg>
@@ -3754,7 +3838,14 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         const hintEl = root.querySelector('#cs-bulk-hint');
         const quickApplyBtn = root.querySelector('#cs-bulk-quick-apply');
         const quickPickBtn = root.querySelector('#cs-bulk-quick-pick');
+        const quickClearBtn = root.querySelector('#cs-bulk-quick-clear');
         let quickEntry = null;
+
+        const clearEntry = () => ({
+            id: '__clear__',
+            kind: 'clear',
+            name: this.getText('bulkClearStyle', '清除样式')
+        });
 
         const refreshFooter = () => {
             const n = state.filter(r => r.entry).length;
@@ -3763,9 +3854,14 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 ? this.getText('bulkApply', '应用') + '（' + n + '）'
                 : this.getText('bulkApply', '应用');
             hintEl.textContent = n
-                ? this.getText('bulkProgress', '已为 {n}/{total} 个块选择样式')
-                    .replace('{n}', String(n)).replace('{total}', String(state.length))
+                ? (state.filter(r => r.entry && r.entry.kind === 'clear').length === n
+                    ? this.getText('bulkProgressClear', '已标记清除 {n} 个块的样式').replace('{n}', String(n))
+                    : this.getText('bulkProgress', '已为 {n}/{total} 个块选择样式')
+                        .replace('{n}', String(n)).replace('{total}', String(state.length)))
                 : this.getText('bulkProgressEmpty', '点右侧按钮，为每个块选择样式');
+            // 全部行都标记为「清除样式」时高亮按钮，让当前意图一眼可见
+            quickClearBtn.classList.toggle('is-active',
+                n > 0 && state.every(r => r.entry && r.entry.kind === 'clear'));
         };
 
         const renderList = () => {
@@ -3776,7 +3872,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                         <div class="cs-bulk__text">${this._escapeAttr(r.text)}</div>
                         <span class="cs-bulk__kind">${this._escapeAttr(r.kind)}</span>
                     </div>
-                    <button class="cs-bulk__pick${r.entry ? ' is-set' : ''}" data-idx="${i}">
+                    <button class="cs-bulk__pick${r.entry ? ' is-set' : ''}${r.entry && r.entry.kind === 'clear' ? ' is-clear' : ''}" data-idx="${i}">
                         <span class="cs-bulk__pick-name">${r.entry ? this._escapeAttr(r.entry.name) : this.getText('bulkUnset', '未修改')}</span>
                         <svg class="cs-bulk__caret"><use xlink:href="#iconRight"></use></svg>
                     </button>
@@ -3797,6 +3893,19 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         renderList();
         refreshFooter();
+
+        // 「清除全部样式」→ 所有行标记为清除，再点「应用」统一移除
+        quickClearBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const entry = clearEntry();
+            state.forEach(r => { r.entry = entry; });
+            quickEntry = null;
+            quickPickBtn.querySelector('.cs-bulk__quick-label').textContent =
+                self.getText('bulkQuickPick', '统一选择样式');
+            quickApplyBtn.disabled = true;
+            renderList();
+            refreshFooter();
+        });
 
         // 「统一选择样式」→ 再把同一个样式刷到所有行
         quickPickBtn.addEventListener('click', (e) => {
@@ -3825,10 +3934,22 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 return;
             }
             dlg.destroy();
-            for (const r of todo) {
+            const sets = todo.filter(r => r.entry.kind !== 'clear');
+            const clears = todo.filter(r => r.entry.kind === 'clear');
+            for (const r of sets) {
                 await self.setAttrs(r.id, self._bulkStyleAttrs(r.entry, r.title));
             }
-            showMessage(this.getText('bulkApplied', '已批量设置样式：') + todo.length + ' 个块');
+            for (const r of clears) {
+                await self.removeCardStyles(r.id, true);
+            }
+            if (sets.length && clears.length) {
+                showMessage(this.getText('bulkAppliedMixed', '已设置 {set} 个块，清除 {clear} 个块')
+                    .replace('{set}', String(sets.length)).replace('{clear}', String(clears.length)));
+            } else if (clears.length) {
+                showMessage(this.getText('bulkCleared', '已清除样式：') + clears.length + ' 个块');
+            } else {
+                showMessage(this.getText('bulkApplied', '已批量设置样式：') + sets.length + ' 个块');
+            }
         });
     }
 
@@ -3878,7 +3999,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                         </div>
                         <div class="cs-bulk-picker__list"></div>
                         <div class="cs-bulk-picker__foot">
-                            <button class="cs-bulk-picker__clear">${this.getText('bulkClear', '清除选择')}</button>
+                            <button class="cs-bulk-picker__clear">${this.getText('bulkClear', '取消选择')}</button>
                         </div>`;
 
         const listEl = el.querySelector('.cs-bulk-picker__list');
@@ -3896,6 +4017,31 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         const render = (q) => {
             const kw = String(q || '').trim().toLowerCase();
             const hit = (s) => String(s == null ? '' : s).toLowerCase().indexOf(kw) >= 0;
+            const clearLabel = this.getText('bulkClearStyle', '清除样式');
+
+            // 「清除样式」常驻列表顶部：可单块清除，也可配合顶部「统一选择样式」批量清除
+            const wantClear = !kw || hit(clearLabel) || hit('清除') || hit('移除') || hit('默认');
+            const clearHtml = wantClear
+                ? `<button class="cs-bulk-tree__item cs-bulk-tree__leaf cs-bulk-tree__leaf--clear${currentId === '__clear__' ? ' is-active' : ''}" data-id="__clear__">
+                        <span class="cs-bulk-tree__icon"><svg style="width:14px;height:14px;"><use xlink:href="#iconTrashcan"></use></svg></span>
+                        <span class="cs-bulk-tree__name">${this._escapeAttr(clearLabel)}</span>
+                    </button>`
+                : '';
+
+            const bindLeaves = () => {
+                listEl.querySelectorAll('.cs-bulk-tree__leaf').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = btn.getAttribute('data-id');
+                        self._closeBulkPicker();
+                        if (id === '__clear__') {
+                            onPick({ id: '__clear__', kind: 'clear', name: clearLabel });
+                            return;
+                        }
+                        onPick(flat.find(x => x.id === id) || null);
+                    });
+                });
+            };
 
             // 搜索时只保留命中的叶子（命中父级名称则该分支整体保留），并把路径全部展开
             const visible = [];
@@ -3910,7 +4056,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             });
 
             if (!visible.length) {
-                listEl.innerHTML = `<div class="cs-bulk-picker__empty">${this.getText('noSearchResult', '未找到匹配的设置项')}</div>`;
+                listEl.innerHTML = clearHtml || `<div class="cs-bulk-picker__empty">${this.getText('noSearchResult', '未找到匹配的设置项')}</div>`;
+                bindLeaves();
                 return;
             }
 
@@ -3918,7 +4065,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                                             <span class="cs-bulk-tree__name">${this._escapeAttr(it.name)}</span>
                                         </button>`;
 
-            let html = '';
+            let html = clearHtml;
             for (const l1 of visible) {
                 const l1Open = !!kw || expanded.has(l1.id);
                 const total = l1.children.reduce((n, c) => n + c.items.length, 0);
@@ -3956,15 +4103,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                     render(input.value);
                 });
             });
-            // 三级：点中即选中
-            listEl.querySelectorAll('.cs-bulk-tree__leaf').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const id = btn.getAttribute('data-id');
-                    self._closeBulkPicker();
-                    onPick(flat.find(x => x.id === id) || null);
-                });
-            });
+            // 三级：点中即选中（含顶部的「清除样式」）
+            bindLeaves();
         };
         render('');
 
@@ -4076,6 +4216,38 @@ if (key === 'diaryChatWhisperCard') {
         };
 
         return item;;
+    }
+
+    // 搜索结果条目：数据来自 _buildBulkStyleTree（内置 + 自定义统一），
+    // 悬停预览与写入逻辑与 createCardItem / 批量设置保持一致。
+    _createStyleSearchItem(blockId, entry) {
+        const item = document.createElement("button");
+        item.className = "b3-menu__item";
+
+        const iconColor = this.getColorForString(entry.key || entry.styleLabel || entry.name || '', 80, 60);
+        item.innerHTML = `<svg class="b3-menu__icon" style="color: ${iconColor};"><use xlink:href="#iconSparkles"></use></svg>
+                          <span class="b3-menu__label">${this._escapeAttr(entry.name)}</span>`;
+
+        const isCustom = entry.kind === 'custom';
+        const defaults = isCustom
+            ? { icon: entry.icon || '', title: entry.title || '' }
+            : ((this.styleDefaults ? this.styleDefaults[entry.styleLabel] : null) || {});
+
+        item.addEventListener('mouseenter', () => this._showMenuHoverPreview(
+            item, entry.styleLabel, defaults.icon || '', defaults.title || ''));
+        item.addEventListener('mouseleave', () => this._hideMenuHoverPreview());
+
+        item.onclick = async (e) => {
+            e.stopPropagation();
+            this._hideMenuHoverPreview();
+
+            const currentBlock = document.querySelector(`[data-node-id="${blockId}"]`);
+            const existingTitle = currentBlock?.getAttribute('custom-deco-card-title') || '';
+            await this.setAttrs(blockId, this._bulkStyleAttrs(entry, existingTitle));
+            if (isCustom) showMessage(this.getText('customApplied', '已套用自定义样式：') + entry.name);
+        };
+
+        return item;
     }
 
     // ========== 菜单项悬停预览（tooltip 浮层）==========

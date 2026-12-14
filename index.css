@@ -4604,6 +4604,54 @@
     color: var(--b3-text-color) !important;
 }
 
+/* ---- 轻饰笔记菜单：顶部搜索（直接搜样式，免去层层悬停） ---- */
+#North-CardView-Top > .b3-menu__submenu {
+    min-width: 210px;
+    /* 让内层 items 成为滚动容器：顶部搜索才能 sticky 常驻 */
+    max-height: none;
+    overflow: visible;
+}
+#North-CardView-Top > .b3-menu__submenu > .b3-menu__items {
+    max-height: min(72vh, 620px);
+    overflow-y: auto;
+}
+.north-deco-menu-search {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 2px 4px 6px;
+    background: var(--b3-menu-background);
+}
+.north-deco-menu-search input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--b3-border-color);
+    border-radius: 6px;
+    outline: none;
+    background: var(--b3-theme-background);
+    color: var(--b3-theme-on-background);
+    font-size: 12.5px;
+}
+.north-deco-menu-search input:focus {
+    border-color: var(--b3-theme-primary);
+}
+/* 搜索结果里的分组路径标题（不可点击） */
+.north-deco-menu-group {
+    padding: 8px 8px 3px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--b3-text-color3);
+    pointer-events: none;
+    user-select: none;
+}
+.north-deco-menu-empty {
+    padding: 10px 8px;
+    font-size: 12px;
+    color: var(--b3-text-color3);
+}
+
 /* 设置区（思源原生 .b3-label 风格：标题 + 描述 + 右侧控件） */
 .cs-settings {
     padding: 4px 16px 12px;
@@ -5170,6 +5218,38 @@
     cursor: not-allowed;
 }
 
+/* ---- 「清除全部样式」：与「统一选择样式」同排，危险操作走错误色 ---- */
+.cs-bulk__quick-clear {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--b3-border-color);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--b3-text-color3);
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.cs-bulk__quick-clear:hover {
+    color: var(--b3-theme-error);
+    border-color: color-mix(in srgb, var(--b3-theme-error) 40%, var(--b3-border-color));
+    background: color-mix(in srgb, var(--b3-theme-error) 7%, transparent);
+}
+.cs-bulk__quick-clear.is-active {
+    color: var(--b3-theme-error);
+    font-weight: 600;
+    border-color: color-mix(in srgb, var(--b3-theme-error) 55%, var(--b3-border-color));
+    background: color-mix(in srgb, var(--b3-theme-error) 10%, transparent);
+}
+
+/* 行内按钮处于「清除样式」意图时用错误色，和套用样式的强调色区分开 */
+.cs-bulk__pick.is-clear {
+    color: var(--b3-theme-error);
+    border-color: color-mix(in srgb, var(--b3-theme-error) 45%, var(--b3-border-color));
+    background: color-mix(in srgb, var(--b3-theme-error) 8%, var(--b3-theme-surface));
+}
+
 /* ---- 块列表：分组卡片 + 发丝分隔线（同设置面板 .cs-settings-group-card） ---- */
 .cs-bulk__body {
     flex: 1;
@@ -5415,6 +5495,27 @@
 }
 .cs-bulk-tree__item:hover { background: var(--b3-list-hover); }
 
+/* ---- 树：顶部「清除样式」入口 ---- */
+.cs-bulk-tree__leaf--clear {
+    margin-bottom: 4px;
+    color: var(--b3-theme-error);
+}
+.cs-bulk-tree__leaf--clear::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: -2px;
+    height: 1px;
+    background: color-mix(in srgb, var(--b3-border-color) 70%, transparent);
+}
+.cs-bulk-tree__leaf--clear:hover {
+    background: color-mix(in srgb, var(--b3-theme-error) 8%, transparent);
+}
+.cs-bulk-tree__leaf--clear.is-active {
+    background: color-mix(in srgb, var(--b3-theme-error) 12%, transparent);
+}
+
 /* ---- 树：一级 ---- */
 .cs-bulk-tree__row--l1 {
     padding: 7px 8px;
@@ -5518,8 +5619,10 @@
         gap: 10px;
         padding: 12px 14px 10px;
     }
-    .cs-bulk__quick { justify-content: space-between; }
+    /* 窄屏三枚按钮容易挤出弹窗：允许换行并压缩「清除全部样式」 */
+    .cs-bulk__quick { justify-content: space-between; flex-wrap: wrap; }
     .cs-bulk__quick-pick { flex: 1; max-width: none; }
+    .cs-bulk__quick-clear { flex: 1; padding: 0 8px; }
     .cs-bulk__pick { max-width: 42%; }
     .cs-bulk__body { padding: 0 12px 12px; }
     .cs-bulk__row { margin: 0 5px; padding: 10px 6px; gap: 10px; }
@@ -5829,6 +5932,17 @@
     background: none !important;
     opacity: 1 !important;
 }
+/* 嵌套列表 / 引述 / 嵌入块透底：Asri 等主题会给这些容器铺一层浅色衬底，
+   放进 Asri Callout 后会叠出一块突兀的白色面板。这里统一置为透明，
+   让嵌套内容始终透出 Callout 自身的类型色衬底。 */
+.protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"] .callout-content .list,
+.protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"] .callout-content .list .li:not([custom-deco-style]),
+.protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"] .callout-content .bq,
+.protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"] .callout-content blockquote,
+.protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"] .callout-content [data-type="NodeBlockQueryEmbed"] {
+    background-color: transparent !important;
+}
+
 /* 折叠放开（本 label 不匹配公共 ^="Callout·" 折叠修正，需自带）与相邻间距 / 属性栏微调 */
 .protyle-wysiwyg .callout[custom-deco-style="Asri-Callout样式"][fold="1"] {
     height: auto !important;
