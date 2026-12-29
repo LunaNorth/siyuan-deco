@@ -408,12 +408,30 @@ const CARD_ITEMS = [
     { key: 'pillCapsuleTabCard', label: '页签·药丸胶囊', icon: '' },
     { key: 'liftCardTabCard', label: '页签·卡片抬起', icon: '' },
     { key: 'segmentedTabCard', label: '页签·分段控制器', icon: '' },
+
+    // ===== 列表块皮肤（NodeList）=====
+    // 「看板」：顶层列表项当列标题，其下嵌套的子列表项当卡片，列头按位置自动轮换浅色；
+    // 卡片内继续嵌套的更深层级沿用同一套小卡片外观，逐级缩进 12px
+    // 「时间轴」：顶层列表项当时间轴节点（圆环 + 加粗标题，按顺序轮换六色），
+    // 其下嵌套的子列表项是同色系的浅色小卡片，可继续嵌套
+    // key 以 ListCard 结尾；样式挂在列表块本身
+    { key: 'kanbanListCard', label: '看板', icon: '' },
+    { key: 'timelineListCard', label: '时间轴', icon: '' },
 ];
 
 // 历史标签别名：样式改名后，旧块上的 custom-deco-style 标签仍能映射到新 key
 // （渲染由 CSS 兼容选择器兜底，这里只负责逻辑层：标题点击、引述判断等）
 const LABEL_ALIASES = {
     '气泡引述': 'bubblePurpleQuoteCard', // 七色化之前无后缀的气泡引述（= 紫）
+    // 早期测试版的单色看板标签，统一归到新版「看板」
+    '看板·蓝': 'kanbanListCard',
+    '看板·青': 'kanbanListCard',
+    '看板·绿': 'kanbanListCard',
+    '看板·橙': 'kanbanListCard',
+    '看板·红': 'kanbanListCard',
+    '看板·紫': 'kanbanListCard',
+    '看板·粉': 'kanbanListCard',
+    '看板·灰': 'kanbanListCard',
 };
 
 const TEXT = {
@@ -449,6 +467,7 @@ const TEXT = {
     blockTable: '表格块',
     blockDivider: '分割线',
     blockTab: '页签块',
+    blockList: '列表块',
 
     // 原生 Callout 皮肤（一级「Callout块」下的二级分类与组）
     categoryCalloutSkin: '外观美化',
@@ -477,6 +496,9 @@ const TEXT = {
 
     // 页签块（一级「页签块」下的分类与组，NodeTabs）
     tabGroup: '页签样式',
+
+    // 列表块（一级「列表块」下的分类与组，NodeList）
+    listBoardGroup: '列表样式',
 
     // 二级分类（块内细分类）
     categoryQuote: '引述类',
@@ -752,7 +774,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         // 加载悬停预览开关（默认关闭）
         try {
-            this.showPreview = (await this.loadData('showPreview')) === true;
+            this.showPreview = this._parseStoredBool(await this.loadData('showPreview'), false);
         } catch (e) {
             console.warn('[CardStyleWorkshop] 读取预览开关失败', e);
             this.showPreview = false;
@@ -760,7 +782,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         // 加载右键菜单「自定义样式」显示开关（默认开启）
         try {
-            this.showCustomMenu = (await this.loadData('showCustomMenu')) !== false;
+            this.showCustomMenu = this._parseStoredBool(await this.loadData('showCustomMenu'), true);
         } catch (e) {
             console.warn('[CardStyleWorkshop] 读取自定义菜单开关失败', e);
             this.showCustomMenu = true;
@@ -848,6 +870,20 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         return ['customStyles', 'customFolders', 'showPreview', 'showCustomMenu', 'hiddenStyles'];
     }
 
+    // 读取布尔的持久化数据。
+    // 思源 saveData 只在值为对象时才按 JSON 发送；true / false 会写成无扩展名的纯文本文件，
+    // 读取时 getFile 按 text/plain 返回，loadData 拿到的是字符串 "true" / "false"。
+    // 所以这里同时接受布尔值和字符串，缺省或无法识别时用 fallback。
+    _parseStoredBool(val, fallback) {
+        if (typeof val === 'boolean') return val;
+        if (typeof val === 'string') {
+            const s = val.trim().toLowerCase();
+            if (s === 'true') return true;
+            if (s === 'false') return false;
+        }
+        return fallback;
+    }
+
     // 把磁盘读到的值规范化成内存里该字段该有的形状（与 onload 的读取规则保持一致）
     _normalizePetalValue(key, val) {
         switch (key) {
@@ -856,9 +892,9 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             case 'hiddenStyles':
                 return Array.isArray(val) ? val : [];
             case 'showPreview':
-                return val === true;
+                return this._parseStoredBool(val, false);
             case 'showCustomMenu':
-                return val !== false;
+                return this._parseStoredBool(val, true);
             default:
                 return val === undefined ? null : val;
         }
@@ -961,6 +997,13 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
     }
 
     async removeCardStyles(blockId, silent = false) {
+        // 列表样式（看板 / 时间轴）存在整张列表块上：在列表项/段落上点「移除样式」时，找到带列表样式的所属列表块
+        const clickedEl = document.querySelector(`[data-node-id="${blockId}"]`);
+        if (clickedEl && !clickedEl.getAttribute('custom-deco-style')) {
+            const styledList = clickedEl.closest('.list[data-type="NodeList"][custom-deco-style^="看板"], .list[data-type="NodeList"][custom-deco-style^="时间轴"]');
+            const listId = styledList && styledList.getAttribute('data-node-id');
+            if (listId) blockId = listId;
+        }
         const attrsResult = await this.callSiyuanAPI('/api/attr/getBlockAttrs', { id: blockId });
         if (!attrsResult || attrsResult.code !== 0) {
             showMessage('获取块属性失败');
@@ -1106,6 +1149,9 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         // 页签块（tabBlock 父级）皮肤同理：页签标题由思源自带的页签交互编辑，不弹编辑框
         if (this._isStyleInParent(style, 'tabBlock')) return;
 
+        // 列表块（listBlock 父级）皮肤同理：看板 / 时间轴样式不写图标/标题，不弹编辑框
+        if (this._isStyleInParent(style, 'listBlock')) return;
+
         // 日记私语等 WhisperCard 变体仍允许弹编辑框（保留旧例外的意图）：
         // 原逻辑是 WhisperCard 全部排除但 diaryChatWhisperCard 例外——上面 _isQuoteStyle 不会命中 normalBlock 的 chatWhisper，
         // 所以 diaryChatWhisperCard 仍会走到这里，保留编辑入口。
@@ -1232,6 +1278,11 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             if (previewKey && previewKey.startsWith('callout')) {
                 // 原生 Callout 皮肤：渲染真实 Callout DOM，否则皮肤选择器命中不了
                 previewInnerEl.innerHTML = self._calloutPreviewHtml(label, ico, ttl);
+                return;
+            }
+            if (previewKey && previewKey.endsWith('ListCard')) {
+                // 列表看板皮肤：渲染真实 NodeList > NodeListItem 结构
+                previewInnerEl.innerHTML = self._listPreviewHtml(label);
                 return;
             }
             const isBuiltin = /^icon[A-Z]/.test(ico);
@@ -1958,6 +2009,11 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             if (baseKey && baseKey.startsWith('callout')) {
                 // 原生 Callout 皮肤：渲染真实 Callout DOM，否则皮肤选择器命中不了
                 previewContainer.innerHTML = self._calloutPreviewHtml(label, rawIconVal, titleVal);
+                return;
+            }
+            if (baseKey && baseKey.endsWith('ListCard')) {
+                // 列表看板皮肤：渲染真实 NodeList > NodeListItem 结构
+                previewContainer.innerHTML = self._listPreviewHtml(label);
                 return;
             }
 
@@ -2941,6 +2997,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 if (hoverKey && hoverKey.startsWith('callout')) {
                     // 原生 Callout 皮肤：渲染真实 Callout DOM，否则皮肤选择器命中不了
                     hoverPreview.innerHTML = self._calloutPreviewHtml(label);
+                } else if (hoverKey && hoverKey.endsWith('ListCard')) {
+                    hoverPreview.innerHTML = self._listPreviewHtml(label);
                 } else {
                     hoverPreview.innerHTML =
                         '<div class="protyle-wysiwyg">' +
@@ -3220,7 +3278,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 "custom-deco-card-icon": cs.icon || '',
                 "custom-deco-card-title": cs.title || ''
             };
-            await this.setAttrs(blockId, attrs);
+            const targetId = this._resolveListStyleTargetId(blockId, cs.style);
+            await this.setAttrs(targetId, attrs);
             showMessage(this.getText('customApplied', '已套用自定义样式：') + cs.name);
         };
 
@@ -3306,7 +3365,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         if (dt === 'NodeTable') return this.getText('blockTable', '表格块');
         if (dt === 'NodeTabs') return this.getText('blockTab', '页签块');
         if (dt === 'NodeThematicBreak') return '分割线';
-        if (dt === 'NodeList' || dt === 'NodeListItem') return '列表';
+        if (dt === 'NodeList' || dt === 'NodeListItem') return this.getText('blockList', '列表块');
         return this.getText('blockNormal', '普通块');
     }
 
@@ -3424,7 +3483,24 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         return k.endsWith('QuoteCard') || k.includes('WhisperCard') || k.endsWith('ImageCard')
             || k.startsWith('topLine') || k.startsWith('polka') || k.startsWith('titleBar')
             || k.endsWith('MarkCard') || k.startsWith('callout') || k.endsWith('TableCard')
-            || k.endsWith('DividerCard');
+            || k.endsWith('DividerCard') || k.endsWith('ListCard');
+    }
+
+    // 列表样式（看板 / 时间轴）作用在整张 NodeList 上：如果右键/批量选中的是列表项或其内部段落，
+    // 自动上溯到所属列表块，保证整张列表一起变样式，而不是只改其中一项。
+    _isListStyleRef(ref) {
+        return typeof ref === 'string' && (ref.endsWith('ListCard') || ref === '看板' || ref.startsWith('看板·') || ref === '时间轴');
+    }
+
+    _resolveListStyleTargetId(blockId, styleRef) {
+        if (!this._isListStyleRef(styleRef)) return blockId;
+        const el = document.querySelector(`[data-node-id="${blockId}"]`);
+        if (!el) return blockId;
+        if (el.matches('.list[data-type="NodeList"]')) return blockId;
+        const li = el.closest('.li[data-type="NodeListItem"]');
+        const list = li && li.closest('.list[data-type="NodeList"]');
+        if (list && list.getAttribute('data-node-id')) return list.getAttribute('data-node-id');
+        return blockId;
     }
 
     // 由样式项推导要写入的块属性。
@@ -3475,14 +3551,15 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         tree.forEach(l1 => {
             // quote = 引述样式（只适合引述块）／callout = Callout 皮肤（只对原生 Callout 块生效）
-            // ／table = 表格皮肤／divider = 分割线皮肤／tab = 页签块皮肤
+            // ／table = 表格皮肤／divider = 分割线皮肤／tab = 页签块皮肤／list = 列表皮肤（看板 / 时间轴）
             // ／block = 普通块样式／any = 用户自定义，不限定
             const blockType = l1.id === 'g:quoteBlock' ? 'quote'
                 : (l1.id === 'g:calloutBlock' ? 'callout'
                 : (l1.id === 'g:tableBlock' ? 'table'
                 : (l1.id === 'g:dividerBlock' ? 'divider'
                 : (l1.id === 'g:tabBlock' ? 'tab'
-                : (l1.id === 'g:__custom__' ? 'any' : 'block')))));
+                : (l1.id === 'g:listBlock' ? 'list'
+                : (l1.id === 'g:__custom__' ? 'any' : 'block'))))));
             l1.children.forEach(l2 => {
                 l2.items.forEach(it => {
                     const defaults = this.styleDefaults ? this.styleDefaults[it.styleLabel] : null;
@@ -3521,7 +3598,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             notes: [
                 '套用样式最少只需写 custom-deco-style，值取 styles[].name（样式中文名）。',
                 'writesIcon / writesTitle 为 true 时，通常要一并写入 attrs.icon 与 attrs.title，值可用该样式自己的 icon / defaultTitle；用户自己改过的标题不要覆盖。',
-                'Callout / 表格 / 分割线 / 页签这四类皮肤只写 custom-deco-style，不要写图标和标题。',
+                'Callout / 表格 / 分割线 / 页签 / 列表（看板、时间轴）这几类皮肤只写 custom-deco-style，不要写图标和标题。',
+                '列表样式（看板 / 时间轴）要写在列表块（NodeList，SQL b.type = "l"）的属性上，不要写到列表项（b.type = "i"）上。',
                 '普通卡片样式的主力是段落；不要给代码块、表格、超级块套普通卡片，列表/标题也需谨慎。',
                 '写入用思源内核 API：POST /api/attr/setBlockAttrs，body 为 { id, attrs }。清空样式就把 custom-deco-* 属性全部写成空字符串。',
                 '批量写入逐个块调用即可；块 ID 可以用 /api/query/sql 查（表 blocks，字段 id / type / subtype）。'
@@ -3533,6 +3611,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 table: '表格皮肤，只对表格块生效（SQL: b.type = "t"）。皮肤不写图标和标题 —— 表格没有这两个概念',
                 divider: '分割线皮肤，只对分割线块生效（输入 --- 生成，SQL: b.type = "tb"）。皮肤不写图标和标题',
                 tab: '页签块皮肤，只对原生页签块生效（NodeTabs，思源 3.8+）。皮肤不写图标和标题',
+                list: '列表皮肤（看板 / 时间轴），只对列表块 NodeList 生效（SQL: b.type = "l"）。看板：顶层列表项成为一列（第一段为列头，自动轮换浅色），该项下嵌套的子列表项成为列内卡片，卡片内继续嵌套的子项同样是同款卡片，逐级缩进 12px；时间轴：顶层列表项成为时间轴节点（彩色圆环 + 加粗标题，按顺序轮换六色），其下嵌套的子列表项是同色系的浅色小卡片，可继续嵌套；都不写图标和标题',
                 block: '普通块样式，主力是段落；标题、列表项需谨慎；代码块、表格、超级块不要套',
                 any: '用户自定义样式，不限定块类型'
             },
@@ -3607,16 +3686,17 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         const o = opts || {};
         const entry = this._findBulkStyleEntryByName(name);
         if (!entry) throw new Error('未知样式：' + name);
+        const targetId = this._resolveListStyleTargetId(blockId, entry.key);
 
         // 查一下块现有标题，避免把用户自己改过的标题覆盖掉（与右键菜单同一套规则）
-        const cur = await this._apiGetStyle(blockId);
+        const cur = await this._apiGetStyle(targetId);
         const attrs = this._bulkStyleAttrs(entry, cur ? (cur.title || '') : '');
 
         if (o.icon !== undefined) attrs['custom-deco-card-icon'] = o.icon == null ? '' : String(o.icon);
         if (o.title !== undefined) attrs['custom-deco-card-title'] = o.title == null ? '' : String(o.title);
 
-        await this.setAttrs(blockId, attrs);
-        return { id: blockId, style: entry.name, attrs };
+        await this.setAttrs(targetId, attrs);
+        return { id: targetId, style: entry.name, attrs };
     }
 
     // 批量套样式：[{ id, style, icon?, title? }]
@@ -3937,7 +4017,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             const sets = todo.filter(r => r.entry.kind !== 'clear');
             const clears = todo.filter(r => r.entry.kind === 'clear');
             for (const r of sets) {
-                await self.setAttrs(r.id, self._bulkStyleAttrs(r.entry, r.title));
+                const targetId = self._resolveListStyleTargetId(r.id, r.entry.key);
+                await self.setAttrs(targetId, self._bulkStyleAttrs(r.entry, r.title));
             }
             for (const r of clears) {
                 await self.removeCardStyles(r.id, true);
@@ -4193,7 +4274,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
             if (!key.endsWith('QuoteCard') && !key.includes('WhisperCard') && !key.endsWith('ImageCard') && !key.startsWith('topLine')
             && !key.startsWith('polka') && !key.startsWith('titleBar') && !key.endsWith('MarkCard') && !key.startsWith('callout')
-            && !key.endsWith('TableCard') && !key.endsWith('DividerCard')) {
+            && !key.endsWith('TableCard') && !key.endsWith('DividerCard') && !key.endsWith('ListCard')) {
                 if (defaults) {
                     attrs["custom-deco-card-icon"] = defaults.icon || '';
                     if (!existingTitle) {
@@ -4212,7 +4293,8 @@ if (key === 'diaryChatWhisperCard') {
     attrs["custom-deco-card-date"] = `${year}-${month}-${day} ${hours}:${minutes}`;
 }
 
-            await this.setAttrs(blockId, attrs);
+            const targetId = this._resolveListStyleTargetId(blockId, key);
+            await this.setAttrs(targetId, attrs);
         };
 
         return item;;
@@ -4243,7 +4325,8 @@ if (key === 'diaryChatWhisperCard') {
 
             const currentBlock = document.querySelector(`[data-node-id="${blockId}"]`);
             const existingTitle = currentBlock?.getAttribute('custom-deco-card-title') || '';
-            await this.setAttrs(blockId, this._bulkStyleAttrs(entry, existingTitle));
+            const targetId = this._resolveListStyleTargetId(blockId, entry.key || entry.styleLabel);
+            await this.setAttrs(targetId, this._bulkStyleAttrs(entry, existingTitle));
             if (isCustom) showMessage(this.getText('customApplied', '已套用自定义样式：') + entry.name);
         };
 
@@ -4290,6 +4373,7 @@ if (key === 'diaryChatWhisperCard') {
         const isTableSkin = !!(previewKey && previewKey.endsWith('TableCard'));
         const isDividerSkin = !!(previewKey && previewKey.endsWith('DividerCard'));
         const isTabSkin = !!(previewKey && previewKey.endsWith('TabCard'));
+        const isListSkin = !!(previewKey && previewKey.endsWith('ListCard'));
         el.innerHTML = isCalloutSkin
             ? this._calloutPreviewHtml(styleLabel)
             : (isTableSkin
@@ -4298,8 +4382,10 @@ if (key === 'diaryChatWhisperCard') {
                     ? this._dividerPreviewHtml(styleLabel)
                     : (isTabSkin
                         ? this._tabsPreviewHtml(styleLabel)
-                        : '<div class="protyle-wysiwyg"><div custom-deco-style="' + styleLabel + '"' +
-                          ' style="padding:14px 16px;border-radius:8px;" data-type="NodeParagraph">&nbsp;</div></div>')));
+                        : (isListSkin
+                            ? this._listPreviewHtml(styleLabel)
+                            : '<div class="protyle-wysiwyg"><div custom-deco-style="' + styleLabel + '"' +
+                              ' style="padding:14px 16px;border-radius:8px;" data-type="NodeParagraph">&nbsp;</div></div>'))));
 
         el.style.display = 'block';
         const rect = targetEl.getBoundingClientRect();
@@ -4388,6 +4474,54 @@ if (key === 'diaryChatWhisperCard') {
             item(false, body) +
             item(true, '面板 2 的内容。') +
             item(true, '面板 3 的内容。') +
+            '</div></div>';
+    }
+
+    // 列表块皮肤的预览：渲染真实的 NodeList > NodeListItem 结构。
+    // 看板：三列各放一张卡片，窄浮层里也能看清分栏、浅色列头与卡片的层级关系；
+    // 时间轴：三个节点 + 一组子卡片，能看清轨道、节点圆环与子项小卡片的从属关系。
+    _listPreviewHtml(styleLabel) {
+        const escapeAttr = s => String(s || '').replace(/"/g, '&quot;').replace(/&/g, '&amp;');
+        if (this.getCardKeyByLabel(styleLabel) === 'timelineListCard') {
+            const node = (id, text, children) =>
+                '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="u" data-marker="*">' +
+                '<div class="protyle-action"><svg><use xlink:href="#iconDot"></use></svg></div>' +
+                '<div class="p" data-node-id="' + id + '-p" data-type="NodeParagraph"><div contenteditable="false">' + text + '</div><div class="protyle-attr" contenteditable="false">&#8203;</div></div>' +
+                (children || '') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            const subList = (id, items) =>
+                '<div class="list" data-node-id="' + id + '" data-type="NodeList" data-subtype="u">' +
+                items.join('') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            return '<div class="protyle-wysiwyg"><div class="list" data-node-id="preview-timeline" data-type="NodeList" data-subtype="u"' +
+                ' custom-deco-style="' + escapeAttr(styleLabel) + '">' +
+                node('preview-tl-1', '需求评审') +
+                node('preview-tl-2', '方案设计', subList('preview-tl-2-list', [node('preview-tl-2a', '交互走查'), node('preview-tl-2b', '视觉走查')])) +
+                node('preview-tl-3', '开发联调') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div></div>';
+        }
+        const card = (id, text) =>
+            '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="t" data-task=" ">' +
+            '<div class="protyle-action protyle-action--task"><svg><use xlink:href="#iconUncheck"></use></svg></div>' +
+            '<div class="p" data-node-id="' + id + '-p" data-type="NodeParagraph"><div contenteditable="false">' + text + '</div></div>' +
+            '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+            '</div>';
+        const column = (id, title, cards) =>
+            '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="u">' +
+            '<div class="protyle-action"><svg><use xlink:href="#iconDot"></use></svg></div>' +
+            '<div class="p" data-node-id="' + id + '-title" data-type="NodeParagraph"><div contenteditable="false">' + title + '</div></div>' +
+            '<div class="list" data-node-id="' + id + '-list" data-type="NodeList" data-subtype="t">' +
+            cards.map((text, i) => card(id + '-card-' + i, text)).join('') +
+            '</div>' +
+            '</div>';
+        return '<div class="protyle-wysiwyg"><div class="list" data-node-id="preview-board" data-type="NodeList" data-subtype="u"' +
+            ' custom-deco-style="' + escapeAttr(styleLabel) + '" style="--kb-col-min: 100px;">' +
+            column('preview-col-1', '计划', ['1.']) +
+            column('preview-col-2', '进行中', ['1.']) +
+            column('preview-col-3', '已完成', ['1.']) +
             '</div></div>';
     }
 
@@ -4845,6 +4979,23 @@ if (key === 'diaryChatWhisperCard') {
                             { id: "morandiGroup",  labelKey: "morandiGroup",  icon: "#iconSparkles", filter: (label, key) => key.endsWith('MorandiCard') },
                             { id: "markerGroup",   labelKey: "markerGroup",   icon: "#iconSparkles", filter: (label, key) => key.endsWith('MarkCard') },
                             { id: 'cloudGroup', labelKey: 'cloudGroup', icon: '#iconSparkles', filter: (label, key) => key.endsWith('CloudCard') }
+                        ]
+                    }
+                ]
+            },
+            {
+                // 列表块：一级入口（NodeList），flat: true 直接把列表样式（看板 / 时间轴）平铺出来
+                id: "listBlock",
+                labelKey: "blockList",
+                icon: "#iconList",
+                flat: true,
+                children: [
+                    {
+                        id: "listBoardCategory",
+                        labelKey: "listBoardGroup",
+                        icon: "#iconLayout",
+                        subGroups: [
+                            { id: "listBoard", labelKey: "listBoardGroup", icon: "#iconLayout", filter: (label, key) => typeof key === 'string' && key.endsWith('ListCard') }
                         ]
                     }
                 ]

@@ -7716,3 +7716,451 @@
         0 4px 12px -4px color-mix(in srgb, var(--b3-theme-on-background) 35%, transparent),
         0 1px 2px color-mix(in srgb, var(--b3-theme-on-background) 10%, transparent);
 }
+
+/* ============================================================================
+   列表块 · 看板（NodeList → 分栏看板）
+   用法：一级列表项 = 一列，列头由该项的首个正文块渲染；项下嵌套的子列表项 = 列里的卡片。
+   列头按列的先后顺序自动轮换六种浅色（粉 / 橙 / 蓝 / 绿 / 紫 / 青），无需逐列设置。
+   几何规则与思源原生列表保持一致：左侧标记区 34px（圆点 / 序号 / 复选框居中），正文从 38px 起（34px 标记区 + 4px 段落内缩）。
+   列头与卡片统一 40px 高、6px 小圆角、细描边、扁平无阴影、无悬停位移与阴影。
+   兼容早期「看板·蓝」等标签：以「看板」开头的 custom-deco-style 都套用同一套看板。
+   ============================================================================ */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) {
+    --kb-row-h: 40px;          /* 列头与卡片统一的高度 */
+    --kb-line-h: 22px;         /* 单行文字行高 */
+    --kb-marker-w: 34px;       /* 左侧标记区宽度：与思源原生列表相同 */
+    --kb-text-gap: 4px;        /* 正文相对标记区的内缩：与思源原生段落的 4px 内边距一致 */
+    --kb-card-bg: var(--b3-theme-background);
+    --kb-card-border: color-mix(in srgb, var(--b3-theme-on-background) 12%, var(--b3-theme-background));
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--kb-col-min, 190px)), 1fr));
+    column-gap: 14px;
+    row-gap: 16px;
+    align-items: start;
+    margin: 6px 0;
+    padding: 0;
+}
+
+/* 列：本身不画卡片，只负责把「标题 + 子列表」竖向码齐 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:not([fold="1"]) {
+    --kb-tone: #60a5fa;
+    --kb-head-bg: color-mix(in srgb, var(--kb-tone) 13%, var(--b3-theme-background));
+    --kb-head-ink: color-mix(in srgb, var(--kb-tone) 58%, var(--b3-theme-on-background));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 14px;
+}
+
+/* 压掉思源列表项默认的纵向连接线 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:not([fold="1"])::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 列头色相按列顺序循环：粉 → 橙 → 蓝 → 绿 → 紫 → 青 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+1) { --kb-tone: #f87171; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+2) { --kb-tone: #f59e0b; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+3) { --kb-tone: #60a5fa; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+4) { --kb-tone: #34d399; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+5) { --kb-tone: #a78bfa; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li:nth-child(6n+6) { --kb-tone: #2dd4bf; }
+
+/* 列头：该列的首个正文块 → 浅色圆角标题条；与卡片同高，文字垂直居中 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .protyle-action + [data-node-id] {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    margin: 0 !important;
+    padding: 8px 12px 8px calc(var(--kb-marker-w) + var(--kb-text-gap));
+    min-height: var(--kb-row-h);
+    border-radius: 6px;
+    background: var(--kb-head-bg);
+    color: var(--kb-head-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: var(--kb-line-h);
+}
+
+/* 标题文字撑满整条，点标题条任意位置都能落到文字上 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .protyle-action + [data-node-id] > [contenteditable] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* 列头标记（项目符号 / 序号 / 复选框）：与原生列表同一列，整行垂直居中 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .protyle-action {
+    left: 0;
+    top: 0;
+    height: var(--kb-row-h);
+    line-height: var(--kb-row-h);
+    color: var(--kb-head-ink);
+    z-index: 1;   /* 有序列表的序号是纯文本，没有 SVG 自带的 z-index，需抬到列头底色之上 */
+}
+
+/* 列内子列表：卡片竖向排列，不再套一层列表缩进 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list {
+    display: flex !important;
+    flex-direction: column;
+    gap: 8px;
+    width: auto;
+    margin: 8px 0 0 0 !important;
+    padding: 0;
+    background: transparent;
+}
+
+/* 卡片：与列头同高（40px），白底（暗色跟随主题背景）+ 细描边 + 6px 小圆角，扁平无阴影 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li:not([fold="1"]) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--kb-row-h);
+    margin: 0 !important;
+    padding: 7.5px 12px 7.5px 0;   /* 上下留白固定：单行时正好 40px，多行时标记仍对齐首行 */
+    border: 1px solid var(--kb-card-border);
+    border-radius: 6px;
+    background: var(--kb-card-bg);
+    box-shadow: none !important;
+    font-size: 14px;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 卡片正文：去掉段落自带的上下留白，正文起点与原生列表一致（34px 标记区 + 4px 内缩 - 1px 描边） */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li > .protyle-action + [data-node-id] {
+    margin: 0 0 0 calc(var(--kb-marker-w) + var(--kb-text-gap) - 1px) !important;   /* -1px 抵消卡片左侧描边 */
+    padding: 0;
+    line-height: var(--kb-line-h);
+}
+
+/* 卡片标记（项目符号 / 序号 / 复选框）：与原生列表同一列、同一中线（-1px 抵消卡片描边） */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li > .protyle-action {
+    left: -1px;
+    top: -1px;
+    height: var(--kb-row-h);
+    line-height: var(--kb-row-h);
+    color: var(--b3-theme-on-surface);
+}
+
+/* ============================================================================
+   卡片内的多级子列表（三级及更深）
+   与一、二级保持同一套语言：每个子项都是独立的小卡片 —— 同样的 40px 行高、14px 正文、
+   34px 标记区（圆点 / 序号 / 复选框与上层同尺寸同颜色）、6px 小圆角、细描边、无阴影。
+   每深一级只左移 12px 表示从属关系，子卡片收在父卡片里面，天然看出是谁的子项。
+   ============================================================================ */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list {
+    --kb-sub-indent: 12px;      /* 每深一级的缩进 */
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0 0 var(--kb-sub-indent) !important;
+    padding: 0 !important;
+    background: transparent;
+}
+
+/* 原生连接线与卡片描边重复，直接去掉 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 子项：与二级卡片同款外观 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list .li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--kb-row-h);
+    margin: 0 !important;
+    padding: 7.5px 12px 7.5px 0;
+    border: 1px solid var(--kb-card-border);
+    border-radius: 6px;
+    background: var(--kb-card-bg);
+    box-shadow: none !important;
+    font-size: 14px;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list .li::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 子项标记：与卡片同一列、同一中线、同一尺寸（-1px 抵消卡片描边） */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list .li > .protyle-action {
+    left: -1px;
+    top: -1px;
+    width: var(--kb-marker-w);
+    height: var(--kb-row-h);
+    line-height: var(--kb-row-h);
+    color: var(--b3-theme-on-surface);
+}
+
+/* 子项正文：与卡片正文同一 34px 标记区 + 4px 内缩 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="看板"]:not([fold="1"]) > .li > .list > .li .list .li > .protyle-action + [data-node-id] {
+    margin: 0 0 0 calc(var(--kb-marker-w) + var(--kb-text-gap) - 1px) !important;
+    padding: 0;
+    line-height: var(--kb-line-h);
+}
+
+/* ============================================================================
+   列表块 · 时间轴（NodeList → 竖向时间轴）
+   用法：一级列表项 = 时间轴上的一个节点（标题加粗），其下嵌套的子列表项 = 该节点的细节条目。
+   一级节点左侧一条 2px 竖轨，节点圆环压在轨道上，按先后顺序轮换六种颜色（与看板同一套色板）。
+   支持无序（圆环）、有序（序号小圆徽标）与任务（原生复选框）节点；子项保持紧凑的次级样式。
+   ============================================================================ */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) {
+    --tl-gap: 14px;              /* 相邻节点之间的间距 */
+    --tl-indent: 28px;           /* 节点正文起点 */
+    --tl-dot: 12px;              /* 节点圆环直径 */
+    --tl-line: color-mix(in srgb, var(--b3-theme-on-background) 16%, transparent);
+    --tl-tone: #60a5fa;
+    display: flex !important;
+    flex-direction: column;
+    gap: 0;
+    margin: 6px 0;
+    padding: 0;
+}
+
+/* 节点配色按先后顺序轮换：红 → 橙 → 蓝 → 绿 → 紫 → 青（与看板列头同款色板） */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+1) { --tl-tone: #f87171; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+2) { --tl-tone: #f59e0b; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+3) { --tl-tone: #60a5fa; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+4) { --tl-tone: #34d399; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+5) { --tl-tone: #a78bfa; }
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-child(6n+6) { --tl-tone: #2dd4bf; }
+
+/* 节点：一行标题 + 可选的子列表 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 26px;
+    margin: 0 0 var(--tl-gap) !important;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:last-child,
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-last-child(2) {
+    margin-bottom: 0 !important;
+}
+
+/* 压掉思源自带的淡色竖线，轨道改用自己的 ::after 画 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 轨道段：从本节点圆环中心（13px）连到下一节点圆环中心；最后一个节点不画 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li::after {
+    content: "";
+    position: absolute;
+    left: 12px;                                   /* 轨道宽 2px，中心 x = 13px，与圆环圆心对齐 */
+    top: 13px;                                    /* 本节点圆环圆心 */
+    bottom: calc(-1 * (var(--tl-gap) + 13px));    /* 下一节点圆环圆心 */
+    width: 2px;
+    border-radius: 1px;
+    background: var(--tl-line);
+    pointer-events: none;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:last-child::after,
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-last-child(2)::after {
+    content: none !important;
+    display: none !important;
+}
+
+/* 最后一个节点如果还带着子卡片，轨道继续沿着子卡片画到最末一张的底部；没有子项的叶子节点仍收在圆环处 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li:nth-last-child(2):has(> .list)::after {
+    content: "" !important;
+    display: block !important;
+    top: 13px;
+    bottom: 0;
+}
+
+/* 节点标记：固定 26px 方块，圆心 (13px, 13px) 正好落在轨道上 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action {
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    line-height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--b3-theme-on-surface);
+    transition: none;
+    z-index: 1;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action::after {
+    display: none !important;   /* 去掉原生悬停圆底 */
+}
+
+/* 无序节点：隐藏思源自带的小圆点，换成随节点换色的空心圆环 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li[data-subtype="u"] > .protyle-action svg {
+    display: none;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li[data-subtype="u"] > .protyle-action::before {
+    content: "";
+    width: var(--tl-dot);
+    height: var(--tl-dot);
+    box-sizing: border-box;
+    border: 2px solid var(--tl-tone);
+    border-radius: 50%;
+    background: var(--b3-theme-background);
+}
+
+/* 有序节点：序号做成同色系的小圆徽标，压在轨道上 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action--order {
+    left: 3px;
+    top: 3px;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--tl-tone) 16%, var(--b3-theme-background));
+    color: color-mix(in srgb, var(--tl-tone) 58%, var(--b3-theme-on-background));
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* 任务节点：保留原生复选框，缩到圆环同一列 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action--task svg {
+    width: 26px;
+}
+
+/* 节点正文：所有直接子块与圆环保持同一列、同一首行高 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > [data-node-id]:not(.list) {
+    margin: 0 0 0 var(--tl-indent) !important;
+    padding: 0;
+    line-height: 26px;
+}
+
+/* 节点标题（节点的首个正文块）：加粗醒目，颜色跟随节点色 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action + [data-node-id] {
+    font-weight: 600;
+    color: color-mix(in srgb, var(--tl-tone) 62%, var(--b3-theme-on-background));
+}
+
+/* 已完成任务节点：沿用思源的弱化色，别被节点色点亮 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li.protyle-task--done:not([data-task="/"]) > .protyle-action + [data-node-id] {
+    color: var(--b3-task-completed-color, var(--b3-theme-on-surface-light));
+    font-weight: 500;
+}
+
+/* 标题之后的补充段落：常规字重、正文色 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li > .protyle-action + [data-node-id] ~ [data-node-id]:not(.list) {
+    margin-top: 4px !important;
+    font-size: 14px;
+    line-height: 24px;
+    color: var(--b3-theme-on-surface);
+}
+
+/* ---------- 节点下的子列表：同色系的轻量小卡片（二级及更深） ---------- */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0 0 var(--tl-indent) !important;
+    padding: 0 !important;
+    background: transparent;
+}
+
+/* 更深一层：在上一级卡片里再缩进 14px */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .list {
+    margin: 6px 0 0 14px !important;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list::before,
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* 子项：浅色卡片 —— 节点色 7% 底 + 16% 描边、6px 小圆角、无阴影 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 34px;
+    margin: 0 !important;
+    padding: 6px 12px 6px 0;
+    border: 1px solid color-mix(in srgb, var(--tl-tone) 16%, var(--b3-theme-background));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--tl-tone) 7%, var(--b3-theme-background));
+    box-shadow: none !important;
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--b3-theme-on-surface);
+}
+
+/* 子项标记：圆心落在卡片首行中线上（描边 1 + 上内边距 6 + 22px 行高的一半 = 18px） */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li > .protyle-action {
+    left: 0;
+    top: 0;
+    width: 22px;
+    height: 34px;
+    line-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--b3-theme-on-surface);
+    transition: none;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li > .protyle-action::after {
+    display: none !important;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li > .protyle-action svg {
+    width: 22px;
+}
+
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li[data-subtype="u"] > .protyle-action svg {
+    display: none;
+}
+
+/* 子项无序圆点：6px 实心节点色圆点，与父节点圆环同色 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li[data-subtype="u"] > .protyle-action::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tl-tone);
+}
+
+/* 子项有序序号：节点色 55% 混文字色的小号粗体数字 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li > .protyle-action--order {
+    font-size: 12px;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--tl-tone) 55%, var(--b3-theme-on-background));
+    white-space: nowrap;
+}
+
+/* 子项正文 */
+.protyle-wysiwyg [data-type="NodeList"][custom-deco-style^="时间轴"]:not([fold="1"]) > .li .list .li > [data-node-id]:not(.list) {
+    margin: 0 0 0 22px !important;
+    padding: 0;
+    line-height: 22px;
+}
