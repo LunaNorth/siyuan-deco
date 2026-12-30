@@ -414,9 +414,15 @@ const CARD_ITEMS = [
     // 卡片内继续嵌套的更深层级沿用同一套小卡片外观，逐级缩进 12px
     // 「时间轴」：顶层列表项当时间轴节点（圆环 + 加粗标题，按顺序轮换六色），
     // 其下嵌套的子列表项是同色系的浅色小卡片，可继续嵌套
+    // 「思维导图」：顶层列表项当主干主题（彩色胶囊），子列表向右生长成分支树，
+    // 连接线随分支同色，任意深度保持同样清晰，可无限嵌套
+    // 「表格」：把多级列表画成保留层级的树形表格 —— 有子项的列表项占左列并纵向跨满右侧所有子行（父格文字居中），
+    // 子列表在右边逐行展开，没有子项的末级项横向铺满剩余宽度；原生序号 / 符号照常显示，只增加表格线
     // key 以 ListCard 结尾；样式挂在列表块本身
     { key: 'kanbanListCard', label: '看板', icon: '' },
     { key: 'timelineListCard', label: '时间轴', icon: '' },
+    { key: 'mindmapListCard', label: '思维导图', icon: '' },
+    { key: 'tableListCard', label: '表格', icon: '' },
 ];
 
 // 历史标签别名：样式改名后，旧块上的 custom-deco-style 标签仍能映射到新 key
@@ -997,10 +1003,10 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
     }
 
     async removeCardStyles(blockId, silent = false) {
-        // 列表样式（看板 / 时间轴）存在整张列表块上：在列表项/段落上点「移除样式」时，找到带列表样式的所属列表块
+        // 列表样式（看板 / 时间轴 / 思维导图 / 表格）存在整张列表块上：在列表项/段落上点「移除样式」时，找到带列表样式的所属列表块
         const clickedEl = document.querySelector(`[data-node-id="${blockId}"]`);
         if (clickedEl && !clickedEl.getAttribute('custom-deco-style')) {
-            const styledList = clickedEl.closest('.list[data-type="NodeList"][custom-deco-style^="看板"], .list[data-type="NodeList"][custom-deco-style^="时间轴"]');
+            const styledList = clickedEl.closest('.list[data-type="NodeList"][custom-deco-style^="看板"], .list[data-type="NodeList"][custom-deco-style^="时间轴"], .list[data-type="NodeList"][custom-deco-style^="思维导图"], .list[data-type="NodeList"][custom-deco-style^="表格"]');
             const listId = styledList && styledList.getAttribute('data-node-id');
             if (listId) blockId = listId;
         }
@@ -1149,7 +1155,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
         // 页签块（tabBlock 父级）皮肤同理：页签标题由思源自带的页签交互编辑，不弹编辑框
         if (this._isStyleInParent(style, 'tabBlock')) return;
 
-        // 列表块（listBlock 父级）皮肤同理：看板 / 时间轴样式不写图标/标题，不弹编辑框
+        // 列表块（listBlock 父级）皮肤同理：看板 / 时间轴 / 思维导图 / 表格样式不写图标/标题，不弹编辑框
         if (this._isStyleInParent(style, 'listBlock')) return;
 
         // 日记私语等 WhisperCard 变体仍允许弹编辑框（保留旧例外的意图）：
@@ -3486,10 +3492,10 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             || k.endsWith('DividerCard') || k.endsWith('ListCard');
     }
 
-    // 列表样式（看板 / 时间轴）作用在整张 NodeList 上：如果右键/批量选中的是列表项或其内部段落，
+    // 列表样式（看板 / 时间轴 / 思维导图 / 表格）作用在整张 NodeList 上：如果右键/批量选中的是列表项或其内部段落，
     // 自动上溯到所属列表块，保证整张列表一起变样式，而不是只改其中一项。
     _isListStyleRef(ref) {
-        return typeof ref === 'string' && (ref.endsWith('ListCard') || ref === '看板' || ref.startsWith('看板·') || ref === '时间轴');
+        return typeof ref === 'string' && (ref.endsWith('ListCard') || ref === '看板' || ref.startsWith('看板·') || ref === '时间轴' || ref === '思维导图' || ref === '表格');
     }
 
     _resolveListStyleTargetId(blockId, styleRef) {
@@ -3551,7 +3557,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
 
         tree.forEach(l1 => {
             // quote = 引述样式（只适合引述块）／callout = Callout 皮肤（只对原生 Callout 块生效）
-            // ／table = 表格皮肤／divider = 分割线皮肤／tab = 页签块皮肤／list = 列表皮肤（看板 / 时间轴）
+            // ／table = 表格皮肤／divider = 分割线皮肤／tab = 页签块皮肤／list = 列表皮肤（看板 / 时间轴 / 思维导图 / 表格）
             // ／block = 普通块样式／any = 用户自定义，不限定
             const blockType = l1.id === 'g:quoteBlock' ? 'quote'
                 : (l1.id === 'g:calloutBlock' ? 'callout'
@@ -3598,8 +3604,8 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
             notes: [
                 '套用样式最少只需写 custom-deco-style，值取 styles[].name（样式中文名）。',
                 'writesIcon / writesTitle 为 true 时，通常要一并写入 attrs.icon 与 attrs.title，值可用该样式自己的 icon / defaultTitle；用户自己改过的标题不要覆盖。',
-                'Callout / 表格 / 分割线 / 页签 / 列表（看板、时间轴）这几类皮肤只写 custom-deco-style，不要写图标和标题。',
-                '列表样式（看板 / 时间轴）要写在列表块（NodeList，SQL b.type = "l"）的属性上，不要写到列表项（b.type = "i"）上。',
+                'Callout / 表格 / 分割线 / 页签 / 列表（看板、时间轴、思维导图、表格）这几类皮肤只写 custom-deco-style，不要写图标和标题。',
+                '列表样式（看板 / 时间轴 / 思维导图 / 表格）要写在列表块（NodeList，SQL b.type = "l"）的属性上，不要写到列表项（b.type = "i"）上。',
                 '普通卡片样式的主力是段落；不要给代码块、表格、超级块套普通卡片，列表/标题也需谨慎。',
                 '写入用思源内核 API：POST /api/attr/setBlockAttrs，body 为 { id, attrs }。清空样式就把 custom-deco-* 属性全部写成空字符串。',
                 '批量写入逐个块调用即可；块 ID 可以用 /api/query/sql 查（表 blocks，字段 id / type / subtype）。'
@@ -3611,7 +3617,7 @@ module.exports = class CardStyleWorkshopPlugin extends siyuan.Plugin {
                 table: '表格皮肤，只对表格块生效（SQL: b.type = "t"）。皮肤不写图标和标题 —— 表格没有这两个概念',
                 divider: '分割线皮肤，只对分割线块生效（输入 --- 生成，SQL: b.type = "tb"）。皮肤不写图标和标题',
                 tab: '页签块皮肤，只对原生页签块生效（NodeTabs，思源 3.8+）。皮肤不写图标和标题',
-                list: '列表皮肤（看板 / 时间轴），只对列表块 NodeList 生效（SQL: b.type = "l"）。看板：顶层列表项成为一列（第一段为列头，自动轮换浅色），该项下嵌套的子列表项成为列内卡片，卡片内继续嵌套的子项同样是同款卡片，逐级缩进 12px；时间轴：顶层列表项成为时间轴节点（彩色圆环 + 加粗标题，按顺序轮换六色），其下嵌套的子列表项是同色系的浅色小卡片，可继续嵌套；都不写图标和标题',
+                list: '列表皮肤（看板 / 时间轴 / 思维导图 / 表格），只对列表块 NodeList 生效（SQL: b.type = "l"）。看板：顶层列表项成为一列（第一段为列头，自动轮换浅色），该项下嵌套的子列表项成为列内卡片，卡片内继续嵌套的子项同样是同款卡片，逐级缩进 12px；时间轴：顶层列表项成为时间轴节点（彩色圆环 + 加粗标题，按顺序轮换六色），其下嵌套的子列表项是同色系的浅色小卡片，可继续嵌套；思维导图：顶层列表项成为左起的主干主题（彩色胶囊），其下嵌套的子列表向右生长为同色分支树，连接线对齐每个节点首行，可继续嵌套；表格：把多级列表画成保留层级的树形表格，有子项的列表项占左列并纵向跨满右侧所有子行（父格文字垂直居中），子列表在右边逐行展开，没有子项的末级项横向铺满剩余宽度，原生序号 / 符号照常显示；都不写图标和标题',
                 block: '普通块样式，主力是段落；标题、列表项需谨慎；代码块、表格、超级块不要套',
                 any: '用户自定义样式，不限定块类型'
             },
@@ -4479,9 +4485,73 @@ if (key === 'diaryChatWhisperCard') {
 
     // 列表块皮肤的预览：渲染真实的 NodeList > NodeListItem 结构。
     // 看板：三列各放一张卡片，窄浮层里也能看清分栏、浅色列头与卡片的层级关系；
-    // 时间轴：三个节点 + 一组子卡片，能看清轨道、节点圆环与子项小卡片的从属关系。
+    // 时间轴：三个节点 + 一组子卡片，能看清轨道、节点圆环与子项小卡片的从属关系；
+    // 思维导图：两条主干 + 三级分支，能看清彩色胶囊、同色连接线与多级分支的从属关系；
+    // 表格：保留多级层级的树形表格，父项纵向跨满右侧子行，子项在右边逐行展开，末级铺满剩余宽度，原生序号照常显示。
     _listPreviewHtml(styleLabel) {
         const escapeAttr = s => String(s || '').replace(/"/g, '&quot;').replace(/&/g, '&amp;');
+        if (this.getCardKeyByLabel(styleLabel) === 'tableListCard') {
+            const node = (id, mark, text, children) =>
+                '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="o" data-marker="' + mark + '">' +
+                '<div class="protyle-action protyle-action--order" contenteditable="false">' + mark + '</div>' +
+                '<div class="p" data-node-id="' + id + '-p" data-type="NodeParagraph"><div contenteditable="false">' + text + '</div><div class="protyle-attr" contenteditable="false">&#8203;</div></div>' +
+                (children || '') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            const subList = (id, items) =>
+                '<div class="list" data-node-id="' + id + '" data-type="NodeList" data-subtype="o">' +
+                items.join('') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            return '<div class="protyle-wysiwyg"><div class="list" data-node-id="preview-table" data-type="NodeList" data-subtype="o"' +
+                ' custom-deco-style="' + escapeAttr(styleLabel) + '" style="--tt-col: 116px; --tt-indent: 25px; --tt-pad-right: 10px; --tt-pad-y: 6px; --tt-line-h: 18px;">' +
+                node('preview-tb-1', '1.', '需求梳理', subList('preview-tb-1-list', [
+                    node('preview-tb-1a', '1)', '用户访谈'),
+                    node('preview-tb-1b', '2)', '竞品分析', subList('preview-tb-1b-list', [
+                        node('preview-tb-1b1', 'A.', '功能对比'),
+                        node('preview-tb-1b2', 'B.', '价格对比')
+                    ]))
+                ])) +
+                node('preview-tb-2', '2.', '方案设计', subList('preview-tb-2-list', [
+                    node('preview-tb-2a', '1)', '原型评审'),
+                    node('preview-tb-2b', '2)', '视觉走查')
+                ])) +
+                node('preview-tb-3', '3.', '开发联调', subList('preview-tb-3-list', [
+                    node('preview-tb-3a', '1)', '前端联调'),
+                    node('preview-tb-3b', '2)', '后端联调')
+                ])) +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div></div>';
+        }
+        if (this.getCardKeyByLabel(styleLabel) === 'mindmapListCard') {
+            const node = (id, text, children) =>
+                '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="u" data-marker="*">' +
+                '<div class="protyle-action"><svg><use xlink:href="#iconDot"></use></svg></div>' +
+                '<div class="p" data-node-id="' + id + '-p" data-type="NodeParagraph"><div contenteditable="false">' + text + '</div><div class="protyle-attr" contenteditable="false">&#8203;</div></div>' +
+                (children || '') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            const subList = (id, items) =>
+                '<div class="list" data-node-id="' + id + '" data-type="NodeList" data-subtype="u">' +
+                items.join('') +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div>';
+            return '<div class="protyle-wysiwyg"><div class="list" data-node-id="preview-mindmap" data-type="NodeList" data-subtype="u"' +
+                ' custom-deco-style="' + escapeAttr(styleLabel) + '">' +
+                node('preview-mm-1', '学习路线', subList('preview-mm-1-list', [
+                    node('preview-mm-1a', '编程基础', subList('preview-mm-1a-list', [
+                        node('preview-mm-1a1', '变量与类型'),
+                        node('preview-mm-1a2', '流程控制')
+                    ])),
+                    node('preview-mm-1b', '项目实战')
+                ])) +
+                node('preview-mm-2', '常用工具', subList('preview-mm-2-list', [
+                    node('preview-mm-2a', '笔记软件'),
+                    node('preview-mm-2b', '终端')
+                ])) +
+                '<div class="protyle-attr" contenteditable="false">&#8203;</div>' +
+                '</div></div>';
+        }
         if (this.getCardKeyByLabel(styleLabel) === 'timelineListCard') {
             const node = (id, text, children) =>
                 '<div class="li" data-node-id="' + id + '" data-type="NodeListItem" data-subtype="u" data-marker="*">' +
@@ -4984,7 +5054,7 @@ if (key === 'diaryChatWhisperCard') {
                 ]
             },
             {
-                // 列表块：一级入口（NodeList），flat: true 直接把列表样式（看板 / 时间轴）平铺出来
+                // 列表块：一级入口（NodeList），flat: true 直接把列表样式（看板 / 时间轴 / 思维导图）平铺出来
                 id: "listBlock",
                 labelKey: "blockList",
                 icon: "#iconList",
