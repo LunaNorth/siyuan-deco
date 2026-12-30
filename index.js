@@ -419,10 +419,11 @@ const CARD_ITEMS = [
     // 「表格」：把多级列表画成保留层级的树形表格 —— 有子项的列表项占左列并纵向跨满右侧所有子行（父格文字居中），
     // 子列表在右边逐行展开，没有子项的末级项横向铺满剩余宽度；原生序号 / 符号照常显示，只增加表格线
     // key 以 ListCard 结尾；样式挂在列表块本身
+    // 菜单顺序：名称字数少的在前，字数相同的按拼音字母顺序排（表格 b → 看板 k）
+    { key: 'tableListCard', label: '表格', icon: '' },
     { key: 'kanbanListCard', label: '看板', icon: '' },
     { key: 'timelineListCard', label: '时间轴', icon: '' },
     { key: 'mindmapListCard', label: '思维导图', icon: '' },
-    { key: 'tableListCard', label: '表格', icon: '' },
 ];
 
 // 历史标签别名：样式改名后，旧块上的 custom-deco-style 标签仍能映射到新 key
